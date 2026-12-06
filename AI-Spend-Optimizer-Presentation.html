@@ -366,6 +366,11 @@ kbd{font-family:var(--mono);font-size:10px;padding:3px 6px;border-radius:5px;bor
 .vbig span{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;background:rgba(10,31,68,.75);border:1px solid rgba(0,212,255,.5);color:#fff;backdrop-filter:blur(6px);box-shadow:0 0 30px rgba(0,212,255,.35)}
 .vbig svg{width:28px;height:28px;margin-left:4px}
 .vscreen.playing .vbig{opacity:0}
+.vfail{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px;background:#0b0f17;color:#cfe0ff;font-size:13px;cursor:default}
+.vfail b{font-size:16px;color:#fff}
+.vfail span{color:#8da0c2;max-width:44ch}
+.vfail label.btn{background:var(--cyan);color:var(--navy);border:0;padding:9px 16px;font-size:13px;margin-top:6px}
+.vfail label.btn:hover{box-shadow:0 0 0 4px rgba(0,212,255,.25)}
 .vctrl{display:flex;align-items:center;gap:12px;padding:9px 14px;background:#101726;color:#cfe0ff;font-family:var(--mono);font-size:11px}
 .vbtn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#cfe0ff;transition:background .2s}
 .vbtn:hover{background:rgba(255,255,255,.08)}
@@ -714,6 +719,12 @@ kbd{font-family:var(--mono);font-size:10px;padding:3px 6px;border-radius:5px;bor
         <div class="vbar"><div class="tl"><i></i><i></i><i></i></div><div class="url">AI Spend Optimizer · AI Workspace</div><span class="rec">● DEMO</span></div>
         <div class="vscreen" id="vScreen">
           <video id="demoVideo" playsinline muted preload="auto"></video>
+          <div class="vfail" id="vFail" hidden>
+            <b>The video couldn't load in this viewer.</b>
+            <span>Open this file in Chrome, Edge or Firefox, or pick the recording below.</span>
+            <label class="btn ghost sm" for="vPick">Choose video file…</label>
+            <input type="file" id="vPick" accept="video/*" hidden>
+          </div>
           <div class="vbig"><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></span></div>
         </div>
         <div class="vctrl">
@@ -1226,15 +1237,40 @@ const VideoDemo = (() => {
   let speedIdx = 0, active = false, dragging = false;
   const fmt = t => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 
+  /* Video loading with fallbacks, tried in order until one plays:
+     1. embedded data → Blob URL   2. embedded data → data: URI
+     3. a "demo.mp4" file next to this HTML file
+     4. a button to pick the video file by hand                        */
+  let b64 = null, attempt = 0, loadTimer = null;
+  const sources = [
+    () => { const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' })); },
+    () => 'data:video/mp4;base64,' + b64,
+    () => 'demo.mp4'
+  ];
+  function tryNext() {
+    clearTimeout(loadTimer);
+    while (attempt < sources.length) {
+      const i = attempt++;
+      if (i < 2 && !b64) continue;
+      try {
+        v.src = sources[i](); v.load();
+        loadTimer = setTimeout(() => { if (!(v.readyState >= 1)) tryNext(); }, 5000);
+        return;
+      } catch (e) { console.warn('Demo video source ' + i + ' failed', e); }
+    }
+    $('#vFail').hidden = false;
+  }
   function loadSource() {
     const el = document.getElementById('demoVideoData');
-    if (!el) return;
-    try {
-      const bin = atob(el.textContent.replace(/\s+/g, ''));
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      v.src = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
-    } catch (e) { console.warn('Demo video could not be decoded', e); }
+    b64 = el ? el.textContent.replace(/\s+/g, '') : null;
+    v.addEventListener('error', () => { if (attempt <= sources.length) tryNext(); });
+    v.addEventListener('loadedmetadata', () => { clearTimeout(loadTimer); $('#vFail').hidden = true; });
+    tryNext();
+  }
+  function pickFile(f) {
+    if (!f) return;
+    clearTimeout(loadTimer); attempt = sources.length + 1;
+    v.src = URL.createObjectURL(f); v.load(); v.play().catch(() => {});
   }
 
   function buildChapters() {
@@ -1286,7 +1322,8 @@ const VideoDemo = (() => {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadSource); else loadSource();
     v.addEventListener('loadedmetadata', () => { $('#vDur').textContent = fmt(v.duration); buildTicks(); render(); });
     ['timeupdate', 'play', 'pause', 'seeked'].forEach(ev => v.addEventListener(ev, render));
-    $('#vScreen').addEventListener('click', toggle);
+    $('#vScreen').addEventListener('click', e => { if (!e.target.closest('#vFail')) toggle(); });
+    $('#vPick').addEventListener('change', e => pickFile(e.target.files[0]));
     $('#vPlay').addEventListener('click', e => { toggle(); e.currentTarget.blur(); });
     $('#vRestart').addEventListener('click', e => { v.currentTime = 0; v.play(); e.currentTarget.blur(); });
     $('#vSpeed').addEventListener('click', e => { speedIdx = (speedIdx + 1) % SPEEDS.length; v.playbackRate = SPEEDS[speedIdx]; e.currentTarget.textContent = SPEEDS[speedIdx] + '×'; e.currentTarget.blur(); });

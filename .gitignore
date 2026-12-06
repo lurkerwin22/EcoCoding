@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.env
+*.db
+backend/data/processed/*
+!backend/data/processed/.gitkeep
+# The official dataset is distributed by the organisers; keep it out of git (large file).
+backend/data/master_environmental_dataset.csv

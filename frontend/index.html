@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tally — sustainable LLM usage</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%224%22 fill=%22%2315171c%22/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f5f4f0;--pn:#fff;--ink:#15171c;--mut:#6b6f78;--ln:#e2e0d9;--ac:#c8461b;--gr:#2b7a4b;--rd:#b42318;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121316;--pn:#1a1c21;--ink:#ecebe6;--mut:#9a9da6;--ln:#2b2d34;--ac:#f0764a;--gr:#5fbf86;--rd:#f97066;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121316;--pn:#1a1c21;--ink:#ecebe6;--mut:#9a9da6;--ln:#2b2d34;--ac:#f0764a;--gr:#5fbf86;--rd:#f97066;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,::before,::after{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+input{border:1px solid var(--ln);background:var(--pn);border-radius:6px;padding:6px 10px}
+a{color:var(--ac)}h2{font-size:13px;margin:0 0 10px}h4{margin:14px 0 4px;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}p{margin:6px 0}
+.mut{color:var(--mut)}.p{padding:16px}.n{text-align:right}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.app{display:grid;grid-template-columns:232px 1fr;grid-template-rows:minmax(0,1fr);height:100%}
+aside{border-right:1px solid var(--ln);display:flex;flex-direction:column;gap:4px;padding:12px 10px;overflow:auto}
+.ws{display:flex;gap:10px;align-items:center;padding:4px 8px 14px}
+.logo{width:28px;height:28px;border-radius:7px;background:var(--ink);display:grid;place-items:center;flex:none}
+nav a{display:block;padding:7px 10px;border-radius:6px;color:var(--mut);text-decoration:none;font-weight:500}
+nav a:hover{color:var(--ink)}nav a[aria-current=page]{background:var(--pn);color:var(--ink);box-shadow:inset 2px 0 var(--ac),0 0 0 1px var(--ln)}
+.foot{margin-top:auto;padding:8px;font-size:12px}.usr{display:flex;gap:8px;align-items:center;margin-top:10px}
+.usr i{width:26px;height:26px;border-radius:50%;background:var(--ln);display:grid;place-items:center;font:600 11px system-ui}
+.main{display:flex;flex-direction:column;min-width:0;height:100%}
+header{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--ln)}
+h1{font-size:15px;margin:0;flex:1}
+.pill.ok{color:var(--gr);border-color:var(--gr)}
+.pill{font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--ln);color:var(--mut);white-space:nowrap}.pill.demo{color:var(--ac);border-color:var(--ac)}
+#view{flex:1;min-height:0;overflow:auto;padding:24px}#view.flush{padding:0;overflow:hidden}
+.panel{background:var(--pn);border:1px solid var(--ln);border-radius:8px}
+.g{display:grid;gap:16px;margin-top:16px;grid-template-columns:var(--c,2fr 1fr)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--pn);border:1px solid var(--ln);border-radius:8px}
+.kpi{padding:14px 16px;border-right:1px solid var(--ln)}.kpi b{display:block;font-size:22px;letter-spacing:-.01em}.kpi span{font-size:12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--ln)}th{font-weight:500;color:var(--mut);font-size:12px}th.n,td.n{text-align:right}.sc{overflow-x:auto}
+.row{display:grid;grid-template-columns:104px 1fr 28px;gap:8px;align-items:center;margin:5px 0;font-size:12.5px}.row span:last-child{text-align:right}
+.meter{height:6px;background:var(--ln);border-radius:3px}.meter i{display:block;height:100%;border-radius:3px;background:var(--ac)}
+.li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--ln)}
+.btn{border:1px solid var(--ln);background:var(--pn);border-radius:6px;padding:6px 12px;font-weight:500}.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn:disabled{opacity:.4;cursor:default}
+.chat{display:grid;grid-template-columns:240px 1fr;grid-template-rows:minmax(0,1fr);height:100%}
+.rail{border-right:1px solid var(--ln);overflow:auto;padding:12px}
+.conv{display:block;width:100%;text-align:left;background:none;border:0;padding:7px 8px;border-radius:6px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv[aria-current=true]{background:var(--pn);color:var(--ink);box-shadow:0 0 0 1px var(--ln)}
+.thread{display:flex;flex-direction:column;min-width:0;height:100%}.tb{display:none}
+.msgs{flex:1;overflow:auto;padding:24px}.msgs>div{max-width:760px;margin:0 auto 22px}
+.u{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.err{border:1px solid var(--rd);color:var(--rd);border-radius:8px;padding:10px 14px}
+.composer{padding:0 24px 16px}.composer form{max-width:760px;margin:0 auto;border:1px solid var(--ln);background:var(--pn);border-radius:10px;display:flex;flex-wrap:wrap;gap:8px;padding:8px;align-items:flex-end}
+textarea{flex:1;border:0;outline:0;background:none;resize:none;padding:4px 6px;max-height:160px}
+.plus{width:34px;height:34px;padding:0;display:grid;place-items:center;flex:none;color:var(--mut)}.plus:hover{color:var(--ink)}
+.atts{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 2px 4px}.atts:empty{display:none}
+.fc{display:inline-flex;align-items:center;gap:2px;max-width:220px;padding:1px 3px 1px 10px;border:1px solid var(--ln);border-radius:99px;background:var(--bg);font-size:12px}.fc.ro{padding-right:10px}.fc>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc button{border:0;background:none;color:var(--mut);width:20px;height:20px;border-radius:50%;padding:0;line-height:1;flex:none}.fc button:hover{color:var(--ink);background:var(--ln)}
+#in{min-width:0}
+.steps{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}.steps .on{color:var(--ink)}
+.steps .done::before{content:"✓ ";color:var(--gr)}.steps .on::before{content:"● ";color:var(--ac);animation:pl 1s infinite}.steps .wait::before{content:"○ "}
+@keyframes pl{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.meta{font-size:12.5px;color:var(--mut)}summary{cursor:pointer;list-style:none;margin-top:8px}summary::-webkit-details-marker{display:none}summary u{color:var(--ac)}
+.det{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:14px;margin-top:8px;color:var(--ink)}
+.q{margin:2px 0 8px;padding:6px 10px;border-left:2px solid var(--ln);white-space:pre-wrap;word-break:break-word}.q.o{border-color:var(--ac)}
+@media(max-width:860px){.app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+aside{flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--ln);padding:8px;overflow-x:auto}
+.ws{padding:0}.wn,.foot{display:none}nav{display:flex;gap:2px}nav a{white-space:nowrap}
+header{padding:10px 16px}.pill.demo{display:none}#view{padding:16px}
+.chat{grid-template-columns:1fr}.rail{display:none}.g,.det{grid-template-columns:1fr}
+.tb{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;border-bottom:1px solid var(--ln)}.msgs{padding:16px}.composer{padding:0 12px 12px}}
+</style></head><body>
+<div class="app">
+<aside><div class="ws"><div class="logo"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"><path d="M3 3v10M6.5 3v10M10 3v10M1.5 11 12.5 5"/></svg></div><div class="wn"><b id="wsl"></b><div class="mut" style="font-size:12px">Tally · MindShift 3.0</div></div></div>
+<nav id="nav" aria-label="Main"></nav>
+<div class="foot"><div class="mut" id="adp">Backend: connecting…</div><div class="usr"><i>AM</i><span>Alex Morgan<br><span class="mut">Admin</span></span></div></div></aside>
+<div class="main"><header><h1 id="ttl"></h1><span class="pill" id="conn">Connecting to backend…</span></header><div id="view"></div><input type="file" id="fi" multiple hidden></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const fmt=n=>n==null||isNaN(n)?"–":n===0?"0":Math.abs(n)>=1e6?(n/1e6).toFixed(1)+"M":Math.abs(n)>=1e3?(n/1e3).toFixed(1)+"k":Math.abs(n)<1?n.toFixed(3):n.toFixed(Math.abs(n)<10?1:0);
+const pct=n=>n==null?"–":Math.round(n)+"%";
+
+/* ── BACKEND ADAPTER: MindShift 3.0 FastAPI (/api/v1). The UI only talks to `api`. ──
+   API base: same origin when served by the backend (http://localhost:8000/), otherwise
+   ?api=http://host:port or the Settings field (stored in localStorage). */
+const API_BASE=(new URLSearchParams(location.search).get("api")||store.get("api",null)||(location.protocol.startsWith("http")?location.origin:"http://localhost:8000")).replace(/\/$/,"");
+const CATN={coding:"Coding",mathematics:"Mathematics",reasoning:"Reasoning",science:"Science",instruction_following:"Instruction following",long_context:"Long context",tool_use:"Tool use",knowledge:"Knowledge",vision:"Vision",general:"General"};
+async function call(path,opt={}){
+  let r;try{r=await fetch(API_BASE+path,opt)}catch(e){throw new Error(`Backend unreachable at ${API_BASE}. Start it with: uvicorn backend.main:app`)}
+  let body=null;try{body=await r.json()}catch{}
+  if(!r.ok)throw new Error(body?.error?.message||`Request failed (HTTP ${r.status})`);
+  return body}
+const json=(path,data)=>call(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+const api={
+  health:()=>call("/health"),
+  dataset:()=>call("/api/v1/router/dataset/status"),
+  overview:()=>call("/api/v1/analytics/overview"),
+  history:(n=500)=>call(`/api/v1/analytics/history?limit=${n}`),
+  models:len=>call(`/api/v1/router/models?output_length=${len}`),
+  newConversation:()=>call("/api/v1/context/conversations",{method:"POST"}),
+  buildContext:(cid,req)=>json("/api/v1/context/build",{conversation_id:cid,current_request:req}),
+  upload(file,cid){const f=new FormData();f.append("file",file);if(cid)f.append("conversation_id",cid);return call("/api/v1/documents/convert",{method:"POST",body:f})},
+  run:(prompt,cid,len)=>json("/api/v1/optimization/run",{prompt,conversation_id:cid,include_context:true,execute:true,...(len?{output_length:len}:{})}),
+  /* Full turn: upload attachments into the conversation context, then run the pipeline. */
+  async send(prompt,on,conv,files){
+    on(0);
+    if(!conv.bid)conv.bid=(await api.newConversation()).conversation_id;
+    const docs=[];for(const f of files){const d=await api.upload(f,conv.bid);docs.push({name:d.filename,tokens:d.token_count,type:d.detected_type,status:d.conversion_status})}
+    on(1);
+    const t=setTimeout(()=>on(2),350),t2=setTimeout(()=>on(3),900);
+    let r;try{r=await api.run(prompt,conv.bid,S.len==="auto"?null:S.len)}finally{clearTimeout(t);clearTimeout(t2)}
+    const sm=r.selected_model,sc=r.selected_model_scores,ex=r.execution,env=r.environmental_estimates;
+    const used=ex.final_model?{name:ex.final_model.model,prov:ex.final_model.provider}:{name:sm.model,prov:sm.provider};
+    const g=env.total_pipeline||{},sav=env.savings_vs_baseline||{};
+    const answer=ex.final_answer||`No model was called. ${ex.note}\nRecommended model: ${sm.model} (${sm.provider}, API ID ${sm.api_id}).\n- To get real answers, set ENABLE_EXECUTION=true and map this API ID in ROUTER_MODEL_MAP on the backend.`;
+    const ctx=r.context||{},inc=ctx.included||{};
+    return{answer,run_id:r.run_id,x:{
+      name:used.name,prov:used.prov,executed:!!ex.final_answer,status:ex.status,attempts:(ex.attempts||[]).length,
+      reason:r.explanation,q:100*(sc.quality_score??0),perf:sc.performance_score==null?null:100*sc.performance_score,eco:100*(sc.environment_score??0),
+      cov:sc.quality_coverage,co2:g.carbon_gco2e,wh:g.energy_wh,ml:g.water_total_ml,save:sav.energy_wh?.saving_pct,
+      base:r.baseline_model.model,len:env.output_length,
+      cats:Object.entries(r.categories).map(([c,p])=>[CATN[c]||c,Math.round(100*p)]),
+      orig:r.original_prompt,opt:r.optimized_prompt,t0:r.token_statistics.prompt.original_tokens,t1:r.token_statistics.prompt.optimized_tokens,
+      exact:r.token_statistics.exact,vstat:r.prompt_validation_status,vnotes:r.prompt_validation.notes||[],
+      in0:r.token_statistics.total_input.baseline_tokens,in1:r.token_statistics.total_input.optimized_tokens,
+      next:r.ranked_models[1]?r.ranked_models[1].model:"none",
+      ctx:{strategy:ctx.strategy,pinned:(inc.pinned||[]).length,recent:(inc.recent||[]).length,docs:(inc.documents||[]).length,excluded:(ctx.excluded||[]).length},
+      docs}}}
+};
+
+/* ── UI ── */
+const S={convs:store.get("convs",[]),cur:null,busy:false,sort:"all",len:store.get("len","auto"),mlen:"medium",th:store.get("th","system"),name:store.get("ws","Halden & Co."),att:{id:null,files:[]},titles:store.get("runTitles",{}),health:null,ds:null,cache:{}};
+const cur=()=>{let c=S.convs.find(x=>x.id===S.cur)||S.convs[0];if(!c){c={id:Date.now(),title:"New conversation",msgs:[]};S.convs.unshift(c)}S.cur=c.id;return c};
+const theme=()=>{if(S.th=="system")document.documentElement.removeAttribute("data-theme");else document.documentElement.dataset.theme=S.th};
+const bar=(l,v,g)=>v==null?`<div class="row"><span>${l}</span><span class="mut">no data</span><span>–</span></div>`:`<div class="row"><span>${l}</span><div class="meter"><i style="width:${Math.max(0,Math.min(100,v))}%;${g?"background:var(--gr)":""}"></i></div><span>${Math.round(v)}</span></div>`;
+const att=()=>{const c=cur();if(S.att.id!==c.id)S.att={id:c.id,files:[]};return S.att.files};
+const chip=(n,i)=>`<span class="fc${i==null?" ro":""}" title="${esc(n)}"><span>${esc(n)}</span>${i==null?"":`<button type="button" data-rm="${i}" aria-label="Remove ${esc(n)}">×</button>`}</span>`;
+const attHTML=()=>{const a=att();return a.length?a.map((f,i)=>chip(f.name,i)).join("")+`<span class="pill">Converted to Markdown on send</span>`:""};
+const renderAtt=()=>{const el=$("#atts");if(el)el.innerHTML=attHTML()};
+const md=t=>{let h="",u=0,code=0,buf=[];for(const l of t.split("\n")){if(l.startsWith("```")){if(code){h+=`<pre class="q" style="overflow:auto">${esc(buf.join("\n"))}</pre>`;buf=[];code=0}else{if(u){h+="</ul>";u=0}code=1}continue}if(code){buf.push(l);continue}if(/^\s*[-*] /.test(l)){if(!u){h+="<ul>";u=1}h+=`<li>${esc(l.replace(/^\s*[-*] /,""))}</li>`}else{if(u){h+="</ul>";u=0}if(/^#{1,6} /.test(l))h+=`<h4>${esc(l.replace(/^#+ /,""))}</h4>`;else if(l.trim())h+=`<p>${esc(l)}</p>`}}if(code)h+=`<pre class="q">${esc(buf.join("\n"))}</pre>`;return h+(u?"</ul>":"")};
+const meta=x=>{const cut=x.t0?Math.round(100*(1-x.t1/x.t0)):0,cutl=cut>0?`${cut}% fewer prompt tokens`:cut<0?`${-cut}% more prompt tokens (structured)`:"prompt kept as-is";const ctxl=x.ctx.strategy?`Context: ${x.ctx.strategy} · ${x.ctx.pinned} pinned instruction(s), ${x.ctx.recent} recent message(s), ${x.ctx.docs} document excerpt(s); ${x.ctx.excluded} item(s) left out. Input tokens ${fmt(x.in0)} → ${fmt(x.in1)}.`:"No earlier context.";
+return`<details class="meta"><summary><b style="color:var(--ink)">${esc(x.name)}</b> · ${esc(x.prov)} · ${cutl} · ≈${fmt(x.wh)} Wh · ≈${fmt(x.co2)} g CO₂e${x.save!=null?` · ${pct(x.save)} less energy than ${esc(x.base)}`:""} <span class="pill">${x.executed?"estimate":"not executed"}</span> <u>Details</u></summary><div class="det panel"><div><h4>Why this model</h4><p>${esc(x.reason)}</p>${bar("Quality",x.q)}${bar("Performance",x.perf)}${bar("Eco efficiency",x.eco,1)}<p class="mut">Benchmark coverage for this task: ${x.cov==null?"–":Math.round(100*x.cov)+"%"}. Execution: ${esc(x.status)}${x.attempts>1?` (${x.attempts} attempts, escalated)`:""}.</p><p>Runner-up: ${esc(x.next)}</p><h4>Task categories (weight %)</h4>${x.cats.map(([n,p])=>bar(n,p)).join("")}<h4>Estimated impact (dataset, ${esc((x.len||"").replace("_"," "))} answer)</h4><p>${fmt(x.wh)} Wh · ${fmt(x.co2)} g CO₂e · ${fmt(x.ml)} mL water</p><p class="mut">${esc(ctxl)}</p>${x.docs?.length?`<p>Documents: ${x.docs.map(d=>`${esc(d.name)} (${d.type}, ${fmt(d.tokens)} tokens)`).join(", ")}</p>`:""}</div><div><h4>Prompt optimization</h4><p>Original · ${x.t0} tokens${x.exact?"":" (est.)"}</p><div class="q">${esc(x.orig)}</div><p>Optimized · ${x.t1} tokens${x.exact?"":" (est.)"}</p><div class="q o">${esc(x.opt)}</div><p>${x.vstat=="success"?"Restructured and validated: every number, link, code block and negation kept.":"Kept the original prompt: "+esc(x.vnotes.join(" ")||"restructuring would not help.")}</p></div></div></details>`};
+const msg=m=>m.r=="u"?(m.f?.length?`<div><div class="u">${esc(m.t)}</div><div class="atts" style="margin-top:6px">${m.f.map(n=>chip(n)).join("")}<span class="pill ok">Uploaded</span></div></div>`:`<div class="u">${esc(m.t)}</div>`):m.r=="e"?`<div class="err" role="alert">${esc(m.t)} <button class="btn" data-retry="${esc(m.p)}">Retry</button></div>`:`<div>${md(m.t)}${meta(m.x)}</div>`;
+const lenSel=()=>`<select id="len" aria-label="Expected answer length" class="btn" style="padding:5px 6px">${[["auto","Length: auto"],["short","Short (~300 tok)"],["medium","Medium (~1k)"],["long","Long (~1.5k)"],["extra_long","Extra long (~2k)"]].map(([v,n])=>`<option value="${v}"${S.len==v?" selected":""}>${n}</option>`).join("")}</select>`;
+const EMPTY=`<div style="margin-top:10vh"><h2 style="font-size:20px">New conversation</h2><p class="mut">Each prompt is restructured, combined with only the context it needs, and routed to the model with the best balance of quality, speed and environmental impact. Attach PDF, Word, PowerPoint, Excel or CSV files with +.</p></div>`;
+const wsView=()=>{const c=cur(),L=S.convs.filter(x=>x.msgs.length||x.id==c.id);return`<div class="chat"><div class="rail"><button class="btn pri" data-new style="width:100%;margin-bottom:8px">New conversation</button>${L.map(x=>`<button class="conv" data-c="${x.id}" aria-current="${x.id==c.id}">${esc(x.title)}</button>`).join("")}</div><div class="thread"><div class="tb"><b>${esc(c.title)}</b><span><a href="#context">History</a> <button class="btn" data-new>New</button></span></div><div class="msgs" id="msgs" aria-live="polite">${c.msgs.length?c.msgs.map(msg).join(""):EMPTY}</div><div class="composer"><form id="f"><div class="atts" id="atts">${attHTML()}</div><button type="button" class="btn plus" data-attach title="Attach files" aria-label="Attach files"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7 2v10M2 7h10"/></svg></button><textarea id="in" rows="1" aria-label="Prompt" placeholder="Ask anything. Tally optimizes the prompt and picks the model."></textarea>${lenSel()}<button class="btn pri" id="go" disabled>Send</button></form></div></div></div>`};
+async function submit(text){text=text.trim();if(!text||S.busy)return;const c=cur(),files=att().splice(0);c.msgs.push({r:"u",t:text,f:files.map(f=>f.name)});if(c.title=="New conversation")c.title=text.slice(0,48);const inp=$("#in");if(inp&&inp.value.trim()===text)inp.value="";S.busy=true;paint();
+const pend=document.createElement("div"),box=$("#msgs"),L=[files.length?"Converting documents":"Analyzing prompt","Optimizing prompt and context","Selecting model","Generating response"];pend.className="steps";box.append(pend);
+const on=i=>{pend.innerHTML=L.map((l,j)=>`<span class="${j<i?"done":j==i?"on":"wait"}">${l}</span>`).join("")+`<span style="font-size:11px">MindShift backend · ${esc(API_BASE)}</span>`;box.scrollTop=box.scrollHeight};
+try{const r=await api.send(text,on,c,files);c.msgs.push({r:"a",t:r.answer,x:r.x});S.titles[r.run_id]=text.slice(0,60);store.set("runTitles",S.titles);S.cache={}}catch(e){c.msgs.push({r:"e",t:e.message,p:text});if(S.att.id===c.id)S.att.files.push(...files)}
+S.busy=false;store.set("convs",S.convs);paint();$("#in")?.focus()}
+function newConv(){let c=S.convs.find(x=>!x.msgs.length);if(!c){c={id:Date.now(),title:"New conversation",msgs:[]};S.convs.unshift(c)}S.cur=c.id;S.att={id:null,files:[]};location.hash="workspace";paint();$("#in")?.focus()}
+const kp=(a,b,c)=>`<div class="kpi"><span class="mut">${a}</span><b>${b}</b><span class="mut">${c}</span></div>`;
+const LG=`<p class="mut" style="font-size:12px;margin:6px 0 0">Dashed: baseline (every request on the flagship model, original prompt and full history) · Solid: with Tally. Dataset-based estimates.</p>`;
+const line=(ser,lab,f=fmt,w=640,h=180)=>{const n=ser[0].v.length;if(n<2)return`<p class="mut">Not enough runs yet: send at least two requests to see the trend.</p>`;const mx=Math.max(...ser.flatMap(s=>s.v),1e-9)*1.05,X=i=>44+i*(w-56)/(n-1),Y=v=>h-22-v/mx*(h-32);return`<svg viewBox="0 0 ${w} ${h}" style="display:block;width:100%" role="img" aria-label="${lab}">${[0,.5,1].map(k=>`<line x1="44" x2="${w-12}" y1="${Y(mx*k)}" y2="${Y(mx*k)}" stroke="var(--ln)"/><text x="38" y="${Y(mx*k)+4}" text-anchor="end" fill="var(--mut)" font-size="10">${f(mx*k)}</text>`).join("")}${ser.map(s=>`<polyline fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round" ${s.d?'stroke-dasharray="4 3"':""} points="${s.v.map((v,i)=>X(i).toFixed(1)+","+Y(v).toFixed(1)).join(" ")}"/>`).join("")}<text x="44" y="${h-5}" fill="var(--mut)" font-size="10">${esc(ser.labels?.[0]||"")}</text><text x="${w-12}" y="${h-5}" text-anchor="end" fill="var(--mut)" font-size="10">${esc(ser.labels?.[1]||"")}</text></svg>`};
+/* group run history by day */
+const byDay=H=>{const runs=H.filter(r=>r.kind=="pipeline"),oneDay=new Set(runs.map(r=>(r.created_at||"").slice(0,10))).size<2,m={};for(const r of runs){const d=oneDay?(r.created_at||"").slice(11,19)+" #"+r.id:(r.created_at||"").slice(0,10);const o=m[d]||(m[d]={d,req:0,e:0,eb:0,c:0,cb:0,t:0,tb:0});o.req++;o.e+=r.energy_wh||0;o.eb+=r.baseline_energy_wh||0;o.c+=r.carbon_g||0;o.cb+=r.baseline_carbon_g||0;o.t+=r.context_optimized_tokens||0;o.tb+=r.context_baseline_tokens||0}return Object.values(m).sort((a,b)=>a.d<b.d?-1:1)};
+const ser=(days,...s)=>{const a=s;a.labels=[days[0]?.d,days[days.length-1]?.d];return a};
+const cnt=n=>n==null?"–":Math.round(n).toLocaleString();
+const loading=(key,loader,render)=>{if(S.cache[key]){const v=S.cache[key];return v.err?`<div class="err" role="alert">${esc(v.err)} <button class="btn" data-reload>Retry</button></div>`:render(v)}loader().then(v=>{S.cache[key]=v;paint()}).catch(e=>{S.cache[key]={err:e.message};paint()});return`<p class="mut">Loading from the backend…</p>`};
+const ovView=()=>loading("ov",async()=>({o:await api.overview(),h:await api.history()}),({o,h})=>{const ei=o.estimated_impact,days=byDay(h),recent=h.filter(r=>r.kind=="pipeline").slice(0,8);
+if(!o.runs)return`<div class="panel p"><h2>No requests yet</h2><p class="mut">Send a prompt in the AI Workspace: savings against the baseline will appear here.</p></div>`;
+return`<div class="kpis">${kp("Requests",cnt(o.runs),"all time")}${kp("Energy (est.)",fmt(ei.energy_wh.optimized)+" Wh","vs "+fmt(ei.energy_wh.baseline)+" Wh baseline")}${kp("Energy saved",pct(ei.energy_wh.saving_pct),"below baseline")}${kp("Input tokens",cnt(o.context_tokens.optimized),pct(o.context_tokens.saving_pct)+" fewer than full history")}${kp("CO₂e (est.)",fmt(ei.carbon_gco2e.optimized)+" g","−"+pct(ei.carbon_gco2e.saving_pct)+" vs baseline")}${kp("Water (est.)",fmt(ei.water_total_ml.optimized)+" mL","−"+pct(ei.water_total_ml.saving_pct)+" vs baseline")}</div>
+<div class="g"><div class="panel p"><h2>How is energy evolving against the baseline? (Wh per ${days.length&&days[0].d.includes("#")?"request":"day"})</h2>${line(ser(days,{v:days.map(d=>d.eb),c:"var(--mut)",d:1},{v:days.map(d=>d.e),c:"var(--ac)"}),"Daily energy versus baseline")}${LG}</div><div class="panel p"><h2>Which models are selected? (% of requests)</h2>${o.model_usage.map(m=>bar(esc(m.selected_model),100*m.n/o.runs)).join("")}</div></div>
+<div class="g" style="--c:1fr 1fr"><div class="panel p"><h2>Is estimated CO₂e falling? (g per ${days.length&&days[0].d.includes("#")?"request":"day"})</h2>${line(ser(days,{v:days.map(d=>d.cb),c:"var(--mut)",d:1},{v:days.map(d=>d.c),c:"var(--gr)"}),"Daily CO2e versus baseline")}</div><div class="panel sc"><h2 class="p" style="margin:0">Recent activity</h2><table><tr><th>Prompt<th>Model<th class="n">Tokens saved<th class="n">Energy saved</tr>${recent.map(r=>`<tr><td>${esc(S.titles[r.id]||"Run #"+r.id)}<td>${esc(r.selected_model)}<td class="n">${pct(r.context_baseline_tokens?100*(1-r.context_optimized_tokens/r.context_baseline_tokens):null)}<td class="n">${pct(r.baseline_energy_wh?100*(1-r.energy_wh/r.baseline_energy_wh):null)}</tr>`).join("")}</table></div></div>`});
+const usView=()=>loading("ov",async()=>({o:await api.overview(),h:await api.history()}),({o,h})=>{const days=byDay(h),runs=h.filter(r=>r.kind=="pipeline"),M={};for(const r of runs){const m=M[r.selected_model]||(M[r.selected_model]={n:0,e:0,eb:0,c:0});m.n++;m.e+=r.energy_wh||0;m.eb+=r.baseline_energy_wh||0;m.c+=r.carbon_g||0}
+if(!runs.length)return`<div class="panel p"><h2>No requests yet</h2><p class="mut">Usage appears after the first request.</p></div>`;
+return`<div class="g" style="--c:1fr 1fr;margin-top:0"><div class="panel p"><h2>Are optimized inputs using fewer tokens? (per ${days.length&&days[0].d.includes("#")?"request":"day"})</h2>${line(ser(days,{v:days.map(d=>d.tb),c:"var(--mut)",d:1},{v:days.map(d=>d.t),c:"var(--ac)"}),"Daily input tokens versus original prompt and full history")}</div><div class="panel p"><h2>What does a request consume? (Wh per request)</h2>${line(ser(days,{v:days.map(d=>d.eb/d.req),c:"var(--mut)",d:1},{v:days.map(d=>d.e/d.req),c:"var(--ac)"}),"Energy per request versus baseline",x=>x.toFixed(2))}${LG}</div></div>
+<div class="panel sc" style="margin-top:16px"><h2 class="p" style="margin:0">Impact by model (dataset estimates; the dataset has no prices, so energy replaces cost)</h2><table><tr><th>Model<th class="n">Requests<th class="n">Energy<th class="n">Per request<th class="n">Baseline<th class="n">Saved<th class="n">CO₂e</tr>${Object.entries(M).sort((a,b)=>b[1].n-a[1].n).map(([k,m])=>`<tr><td>${esc(k)}<td class="n">${m.n}<td class="n">${fmt(m.e)} Wh<td class="n">${fmt(m.e/m.n)} Wh<td class="n">${fmt(m.eb)} Wh<td class="n">${pct(m.eb?100*(1-m.e/m.eb):null)}<td class="n">${fmt(m.c)} g</tr>`).join("")}</table></div>`});
+const nrm=(a,inv,log)=>{const v=a.map(x=>x==null||x<=0&&log?null:log?Math.log(x):x),f=v.filter(x=>x!=null),lo=Math.min(...f),hi=Math.max(...f);return v.map(x=>x==null?null:hi-lo<1e-12?100:100*(inv?(hi-x):(x-lo))/(hi-lo))};
+const miView=()=>loading("m:"+S.mlen,()=>api.models(S.mlen),all=>{const rows=all.filter(r=>r.active!==false),ret=all.length-rows.length,q=nrm(rows.map(r=>r.intelligence_index)),tt=nrm(rows.map(r=>r.ttft_s),1,1),tp=nrm(rows.map(r=>r.median_tokens_per_s),0,1),e=nrm(rows.map(r=>r.mean_combined_energy_wh),1,1);
+const R=rows.map((r,i)=>({r,q:q[i],p:tt[i]==null||tp[i]==null?null:(tt[i]+tp[i])/2,e:e[i]}));const k={all:x=>x.q==null?-1:.4*x.q+.2*(x.p??0)+.4*(x.e??0),q:x=>x.q??-1,p:x=>x.p??-1,e:x=>x.e??-1}[S.sort];R.sort((a,b)=>k(b)-k(a));
+return`<p class="mut">Values from master_environmental_dataset.csv (mean of the most recent snapshots), per query of a ${esc(S.mlen.replace("_"," "))} answer. Quality = Artificial Analysis Intelligence Index; “–” means the dataset has no value. Ranking in a conversation also uses task-specific benchmarks.${ret?` ${ret} model(s) not seen in recent snapshots (likely retired) are hidden.`:""}</p><div class="panel sc"><div class="p">${[["all","Overall"],["q","Quality"],["p","Performance"],["e","Eco efficiency"]].map(([i,n])=>`<button class="btn${S.sort==i?" pri":""}" data-s="${i}">${n}</button>`).join(" ")} <span style="margin-left:12px"></span>${[["short","Short"],["medium","Medium"],["long","Long"],["extra_long","Extra long"]].map(([i,n])=>`<button class="btn${S.mlen==i?" pri":""}" data-ml="${i}">${n}</button>`).join(" ")}</div><table><tr><th>#<th>Model<th class="n">Intelligence index<th class="n">First token<th class="n">Tokens/s<th class="n">Energy Wh/query<th class="n">CO₂e g/query<th class="n">Water mL/query</tr>${R.map((x,i)=>{const r=x.r;return`<tr><td>${i+1}<td><b>${esc(r.model)}</b><br><span class="mut">${esc(r.company)} · ${esc(r.api_id)}</span><td class="n">${fmt(r.intelligence_index)}<td class="n">${r.ttft_s==null?"–":r.ttft_s.toFixed(2)+"s"}<td class="n">${fmt(r.median_tokens_per_s)}<td class="n">${fmt(r.mean_combined_energy_wh)}<td class="n">${fmt(r.mean_combined_carbon_g)}<td class="n">${fmt(r.mean_combined_water_total_ml)}</tr>`}).join("")}</table></div>`});
+const cl=q=>{const a=S.convs.filter(c=>c.msgs.length&&(c.title+c.msgs.map(m=>m.t).join(" ")).toLowerCase().includes(q.toLowerCase()));return a.length?a.map(c=>`<div class="li"><div><b>${esc(c.title)}</b><div class="mut">${c.msgs.length} messages</div></div><button class="btn" data-o="${c.id}">Open</button></div>`).join(""):`<p class="mut p" style="margin:0">${S.convs.some(c=>c.msgs.length)?"No matches.":"No conversations yet. Start one in the AI Workspace."}</p>`};
+const ctxPanel=()=>{const c=cur();if(!c.bid)return`<p class="mut">Open a conversation with at least one message to see the context the backend keeps for it.</p>`;const lastU=[...c.msgs].reverse().find(m=>m.r=="u");
+return loading("cx:"+c.bid+":"+c.msgs.length,()=>api.buildContext(c.bid,lastU?lastU.t:"context preview"),x=>{const sec=x.context_markdown.split(/\n(?=## )/).map(s=>{const[h,...b]=s.split("\n");return[h.replace(/^## /,""),b.join("\n")]}).filter(s=>s[1].trim());const b=x.budget;
+return`<p class="mut">For “${esc(c.title)}” · strategy: ${esc(x.strategy=="passthrough"?"passthrough (history is short, sent as-is)":x.strategy)} · ${fmt(x.optimized_tokens)} of ${fmt(x.baseline_tokens)} tokens (${pct(x.token_reduction_percentage)} saved) · budget ${fmt(b.hard_input_limit)} tokens, ${fmt(b.output_reserve)} reserved for the answer.</p>${sec.length?sec.map(([h,t])=>`<h4>${esc(h)}</h4><div class="q">${esc(t.trim())}</div>`).join(""):`<p class="mut">Nothing pinned or summarised yet: short conversations are sent as-is.</p>`}<p class="mut">${x.excluded.length} item(s) left out: ${esc([...new Set(x.excluded.map(e=>e.reason.split(":")[0]))].join(", ")||"none")}. Validation: ${x.validation.passed?"passed":"failed"}.</p>`})};
+const cxView=()=>`<div class="g" style="--c:3fr 2fr;margin-top:0"><div class="panel"><div class="p" style="border-bottom:1px solid var(--ln)"><input id="cs" type="search" placeholder="Search conversations" aria-label="Search conversations" style="width:100%"></div><div id="cl">${cl("")}</div></div><div class="panel p"><h2>Context memory <span class="pill ok">live</span></h2>${ctxPanel()}</div></div>`;
+const conn=(n,ok,detail)=>`<div class="li" style="padding-left:0;padding-right:0"><span>${n}<br><span class="mut" style="font-size:12px">${esc(detail)}</span></span><span class="pill${ok?" ok":""}">${ok?"Connected":"Not connected"}</span></div>`;
+const stView=()=>{const h=S.health,d=S.ds,up=!!h;return`<div class="panel p" style="max-width:640px"><h2>Workspace</h2><label>Name<br><input id="wsn" value="${esc(S.name)}"></label><h2 style="margin-top:22px">Appearance</h2>${["system","light","dark"].map(t=>`<button class="btn${S.th==t?" pri":""}" data-th="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join(" ")}<h2 style="margin-top:22px">Backend connections</h2><label>Backend URL<br><input id="apiu" value="${esc(API_BASE)}" style="width:100%"></label> <button class="btn" data-api style="margin-top:6px">Save and reconnect</button>
+${conn("Prompt optimization",up,up?(h.helper_llm?"LLM extraction: "+h.helper_llm:"Deterministic Python extraction (no helper LLM configured)"):"Backend unreachable")}
+${conn("Document conversion",up,up?"MarkItDown (PDF, DOCX, PPTX, XLSX, CSV, TXT)":"Backend unreachable")}
+${conn("Context management",up,up?"Conversation history, summaries and token budget":"Backend unreachable")}
+${conn("Model selection",up&&h.dataset_available,up?(h.dataset_available?(d?`${d.models} models, ${d.providers} providers, ${fmt(d.raw_rows)} rows (${d.snapshot_range.join(" → ")})`:"Dataset loaded"):"master_environmental_dataset.csv missing in backend/data/"):"Backend unreachable")}
+${conn("Model execution",up&&h.execution_enabled,up?(h.execution_enabled?"Routed models are called via LiteLLM":"Recommend-only: set ENABLE_EXECUTION=true and ROUTER_MODEL_MAP"):"Backend unreachable")}
+<p><button class="btn" data-clear>Clear local conversations</button></p></div>`};
+const R={workspace:["AI Workspace",wsView],overview:["Overview",ovView],usage:["Usage & Impact",usView],models:["Model Insights",miView],context:["Conversations & Context",cxView],settings:["Settings",stView]};
+function paint(){const k=R[location.hash.slice(1)]?location.hash.slice(1):"workspace",kv=$("#in")?.value||"";
+$("#nav").innerHTML=Object.entries(R).map(([i,[n]])=>`<a href="#${i}"${i==k?' aria-current="page"':""}>${esc(n)}</a>`).join("");
+$("#ttl").textContent=R[k][0];$("#wsl").textContent=S.name;const v=$("#view");v.className=k=="workspace"?"flush":"";v.innerHTML=R[k][1]();
+if(k=="workspace"){const m=$("#msgs");m.scrollTop=m.scrollHeight;if(kv){$("#in").value=kv;$("#go").disabled=S.busy}}}
+async function connect(){const p=$("#conn"),a=$("#adp");try{S.health=await api.health();try{S.ds=S.health.dataset_available?await api.dataset():null}catch{S.ds=null}
+p.className="pill ok";p.textContent=S.health.dataset_available?"Backend connected":"Backend connected · dataset missing";a.textContent="Backend: "+API_BASE}
+catch(e){S.health=null;p.className="pill demo";p.textContent="Backend unreachable";a.textContent="Backend: offline ("+API_BASE+")"}if(location.hash=="#settings")paint()}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-new],[data-c],[data-attach],[data-rm],[data-retry],[data-o],[data-s],[data-ml],[data-th],[data-clear],[data-api],[data-reload]");if(!t)return;const d=t.dataset;
+if("new" in d)return newConv();if(d.c){S.cur=+d.c;return paint()}if("attach" in d)return $("#fi").click();if(d.rm!=null){att().splice(+d.rm,1);return renderAtt()}
+if(d.retry!=null){cur().msgs.splice(-2);return submit(d.retry)}
+if(d.o){S.cur=+d.o;location.hash="workspace";return}if(d.s){S.sort=d.s;return paint()}if(d.ml){S.mlen=d.ml;return paint()}
+if("reload" in d){S.cache={};return paint()}
+if("api" in d){store.set("api",$("#apiu").value.trim()||null);location.search="";return location.reload()}
+if(d.th){S.th=d.th;store.set("th",d.th);theme();return paint()}if("clear" in d){S.convs=[];S.cur=null;store.set("convs",[]);paint()}});
+document.addEventListener("keydown",e=>{if(e.target.id=="in"&&e.key=="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(e.target.value)}});
+document.addEventListener("submit",e=>{if(e.target.id=="f"){e.preventDefault();submit($("#in").value)}});
+document.addEventListener("input",e=>{const t=e.target;if(t.id=="in"){t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px";$("#go").disabled=!t.value.trim()||S.busy}
+if(t.id=="cs")$("#cl").innerHTML=cl(t.value);if(t.id=="wsn"){S.name=t.value;store.set("ws",t.value);$("#wsl").textContent=t.value}});
+document.addEventListener("change",e=>{if(e.target.id=="len"){S.len=e.target.value;store.set("len",S.len);return}if(e.target.id!="fi")return;const a=att();for(const f of e.target.files)if(!a.some(x=>x.name==f.name&&x.size==f.size&&x.lastModified==f.lastModified))a.push(f);e.target.value="";renderAtt()});
+addEventListener("hashchange",()=>{if(["#overview","#usage"].includes(location.hash))delete S.cache.ov;paint()});theme();paint();connect();
+</script></body></html>

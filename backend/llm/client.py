@@ -45,7 +45,7 @@ def _litellm():
 
 
 def complete(model: str, messages: list[dict], *, max_tokens: int = 1024, temperature: float = 0.0,
-             json_mode: bool = False) -> LLMResult:
+             json_mode: bool = False, params: dict | None = None) -> LLMResult:
     if not model:
         raise LLMUnavailable("No model configured for this call.")
     litellm = _litellm()
@@ -53,6 +53,10 @@ def complete(model: str, messages: list[dict], *, max_tokens: int = 1024, temper
                   timeout=get_settings().llm_timeout_s)
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
+    if params:  # e.g. reasoning_effort for reasoning variants; unsupported params are dropped by LiteLLM
+        kwargs.update(params)
+        if "reasoning_effort" in params:
+            kwargs.pop("temperature", None)  # reasoning models reject custom temperature
     start = time.perf_counter()
     try:
         resp = litellm.completion(**kwargs)

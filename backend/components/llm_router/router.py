@@ -11,6 +11,7 @@ import pandas as pd
 from pydantic import BaseModel
 
 from backend.components.llm_router.dataset import LENGTHS, load_table
+from backend.components.llm_router.providers import CallTarget, resolve
 from backend.components.llm_router.evaluator import Evaluation, evaluate_answer
 from backend.components.llm_router.request_analyzer import RequestAnalysis, analyze_request
 from backend.components.llm_router.selector import (
@@ -49,9 +50,15 @@ class RouteResult(BaseModel):
     impact: dict
 
 
-def callable_name(model: str, api_id: str | None) -> str | None:
-    mapping = get_settings().model_map
-    return mapping.get(api_id or "") or mapping.get(model)
+def target_for(model: str, row) -> CallTarget | None:
+    if row is None:
+        return None
+    return resolve(model, row.get("api_id"), row.get("company"), row.get("host"))
+
+
+def callable_name(model: str, api_id: str | None) -> str | None:  # kept for backwards compatibility
+    t = resolve(model, api_id)
+    return t.litellm_model if t else None
 
 
 def _sum_impacts(impacts: list[dict]) -> dict:
@@ -85,7 +92,7 @@ def route(prompt: str, *, messages: list[dict] | None = None, output_length: str
         # Only models mapped in ROUTER_MODEL_MAP are callable. Preference order:
         # 1) the recommended model and its escalation ladder, 2) other eligible models by rank,
         # 3) mapped models below the quality floor (flagged), 4) ROUTER_FALLBACK_MODEL (not in dataset).
-        is_callable = lambda m: bool(callable_name(m, by_model[m].get("api_id")))  # noqa: E731
+        is_callable = lambda m: target_for(m, by_model[m]) is not None  # noqa: E731
         candidates = [m for m in order if is_callable(m)]
         tier_note = ""
         if not candidates:
@@ -98,25 +105,32 @@ def route(prompt: str, *, messages: list[dict] | None = None, output_length: str
                 tier_note = "No mapped model meets the quality floor; used the strongest mapped model instead. "
         if candidates and candidates[0] != selected and not tier_note:
             tier_note = f"Recommended model '{selected}' is not mapped as callable; used the best mapped eligible model. "
-        plan = [(m, callable_name(m, by_model[m].get("api_id")), by_model[m]) for m in candidates]
+        plan = [(m, target_for(m, by_model[m]), by_model[m]) for m in candidates]
         if s.fallback_model:
-            plan.append((s.fallback_model.split("/", 1)[-1], s.fallback_model, None))
+            plan.append((s.fallback_model.split("/", 1)[-1],
+                         CallTarget(s.fallback_model, s.fallback_model.split("/", 1)[0], "fallback"), None))
         if not plan:
             status, note = "no_callable_model", ("None of the models is mapped in ROUTER_MODEL_MAP and no "
                                                  "ROUTER_FALLBACK_MODEL is set; returning the recommendation only.")
         else:
             msgs = messages or [{"role": "user", "content": prompt}]
             status, successes = "best_effort", 0
-            for name, lm, row in plan:
+            for name, tgt, row in plan:
                 if successes >= 1 + s.max_escalations:
                     break
+                lm = tgt.litellm_model
                 is_fallback = row is None
-                est = impact_of(row) if row is not None else {
-                    **{k: None for k in IMPACT_FIELDS},
-                    "basis": "not estimated: fallback model is not in the dataset"}
+                if row is not None:
+                    est = impact_of(row)
+                    if tgt.match in ("other_host", "equivalent"):
+                        est["basis"] += (f"; estimate is for '{name}' as hosted in the dataset ({row.get('host')}), "
+                                         f"the call went to {lm} ({tgt.match.replace('_', ' ')})")
+                else:
+                    est = {**{k: None for k in IMPACT_FIELDS},
+                           "basis": "not estimated: fallback model is not in the dataset"}
                 api_id = row.get("api_id") if row is not None else None
                 try:
-                    res = client.complete(lm, msgs, max_tokens=int(LENGTHS[length] * 1.5))
+                    res = client.complete(lm, msgs, max_tokens=int(LENGTHS[length] * 1.5), params=tgt.params or None)
                 except LLMUnavailable as exc:
                     # e.g. model decommissioned by the provider, bad key, rate limit: try the next candidate
                     attempts.append(Attempt(model=name, api_id=api_id, litellm_model=lm, status="error",
@@ -130,7 +144,7 @@ def route(prompt: str, *, messages: list[dict] | None = None, output_length: str
                 final_answer = res.text
                 final_model = {"model": name, "api_id": api_id,
                                "provider": row.get("company") if row is not None else lm.split("/", 1)[0],
-                               "litellm_model": lm, "fallback": is_fallback}
+                               "litellm_model": lm, "fallback": is_fallback, "match": tgt.match}
                 if ev.passed:
                     status = "fallback" if is_fallback else ("accepted" if successes == 1 else "accepted_after_escalation")
                     break
@@ -200,4 +214,6 @@ def dataset_models(length: str = "medium") -> list[dict]:
     max_age = get_settings().max_snapshot_age_days
     for r in records:  # same rule the selector uses to exclude likely-retired models
         r["active"] = not (max_age > 0 and r.get("days_since_seen") is not None and r["days_since_seen"] > max_age)
+        t = resolve(r["model"], r.get("api_id"), r.get("company"), r.get("host"))
+        r["callable"] = {"litellm_model": t.litellm_model, "match": t.match} if t else None
     return records

@@ -21,7 +21,10 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("DATASET_PATH", str(csv))
     monkeypatch.setenv("PROCESSED_DIR", str(tmp_path / "processed"))
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
-    for var in ("HELPER_MODEL", "JUDGE_MODEL", "EMBEDDING_MODEL", "ROUTER_MODEL_MAP", "ENABLE_EXECUTION"):
+    for var in ("HELPER_MODEL", "JUDGE_MODEL", "EMBEDDING_MODEL", "ROUTER_MODEL_MAP", "ENABLE_EXECUTION",
+                "ROUTER_FALLBACK_MODEL", "ROUTER_ALLOW_EQUIVALENTS", "ROUTER_AUTO_MAP", "MAX_SNAPSHOT_AGE_DAYS",
+                "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "DEEPSEEK_API_KEY",
+                "MISTRAL_API_KEY", "GROQ_API_KEY", "AWS_ACCESS_KEY_ID"):
         monkeypatch.delenv(var, raising=False)
     from backend.api.dependencies import reset_dependencies
     from backend.components.llm_router import dataset

@@ -113,3 +113,34 @@ def test_long_message_pins_only_instruction_lines(tmp_path):
     assert pinned and all(i.kind == "extract" for i in pinned)
     assert any("Don't use any ORM." == i.text for i in pinned)
     assert not any(i.kind == "message" and i.pinned for i in items)
+
+
+def test_attached_document_sent_whole_even_if_irrelevant_and_over_history_budget(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONTEXT_INPUT_BUDGET", "300")
+    from backend.core.config import get_settings
+    get_settings.cache_clear()
+    long_convo = CONVO + [("user", "Tell me about propeller pitch. " * 20), ("assistant", "Pitch is the distance... " * 40)] * 3
+    st, cid = _store(tmp_path, long_convo)
+    old = st.add_document(cid, "old.md", "# Old notes\nUnrelated gardening tips about tomatoes.")
+    body = "\n\n".join(f"## Section {k}\nInvoice line {k}: 12 units of part X-{k} at 3.50 EUR." for k in range(60))
+    new = st.add_document(cid, "invoice.md", "# Invoice 2026-118\n\n" + body)
+    ctx = ContextManager(st).build_context(cid, "Summarise this.", attached_document_ids=[new])
+    get_settings.cache_clear()
+    user = ctx.messages[-1]["content"]
+    assert "## Attached documents (sent with this request)" in user and "### invoice.md" in user
+    assert "Invoice line 59: 12 units of part X-59" in user  # whole document, beyond the 300-token history budget
+    assert user.index("## Attached documents") < user.index("## Current request\nSummarise this.")
+    assert "tomatoes" not in user.split("## Current request")[0].split("## Attached documents")[1]
+    rep = ctx.attached_documents
+    assert rep == [{"document_id": new, "filename": "invoice.md", "chunks_total": rep[0]["chunks_total"],
+                    "chunks_included": rep[0]["chunks_total"], "tokens_included": rep[0]["tokens_included"], "complete": True}]
+    assert ctx.validation.checks["attached_documents_sent"] and old != new
+
+
+def test_attached_document_in_short_conversation_goes_with_the_prompt(tmp_path):
+    st, cid = _store(tmp_path, [("user", "Hi")])
+    doc = st.add_document(cid, "a.md", "# Title\nThe launch date is 3 March.")
+    ctx = ContextManager(st).build_context(cid, "When is the launch?", attached_document_ids=[doc])
+    last = ctx.messages[-1]["content"]
+    assert "The launch date is 3 March." in last and last.rstrip().endswith("When is the launch?")
+    assert ctx.attached_documents[0]["complete"] is True

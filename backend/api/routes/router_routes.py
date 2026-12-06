@@ -43,7 +43,13 @@ async def dataset_status() -> dict:
 
 
 @router.get("/callable-models")
-async def callable_models() -> dict:
-    """Models configured as callable via ROUTER_MODEL_MAP (configuration only; availability is checked at call time)."""
+async def callable_models(output_length: Literal["short", "medium", "long", "extra_long"] = "medium") -> dict:
+    """Dataset models the router may call with the current keys/config (availability is checked at call time)."""
     s = get_settings()
-    return {"execution_enabled": s.enable_execution, "model_map": s.model_map}
+    rows = await run_in_threadpool(dataset_models, output_length)
+    callable_rows = [{"model": r["model"], "api_id": r["api_id"], "provider": r["company"], "active": r["active"],
+                      **r["callable"]} for r in rows if r["callable"]]
+    from backend.components.llm_router.providers import configured_providers
+    return {"execution_enabled": s.enable_execution, "auto_map": s.auto_map,
+            "allow_equivalents": s.allow_equivalents, "providers_with_keys": configured_providers(),
+            "fallback_model": s.fallback_model or None, "count": len(callable_rows), "models": callable_rows}

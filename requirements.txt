@@ -15,6 +15,7 @@ tiktoken>=0.7
 
 # Document conversion (MarkItDown with DOCX/PPTX/XLSX/PDF extras)
 markitdown[docx,pptx,xlsx,pdf]>=0.1.2
+pdfplumber>=0.11  # layout-aware PDF -> Markdown (headings, tables, columns)
 
 # Tests
 pytest>=8.0

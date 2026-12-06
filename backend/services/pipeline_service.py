@@ -25,7 +25,8 @@ class PipelineService:
 
     def run(self, prompt: str, *, conversation_id: str | None = None, output_length: str | None = None,
             include_context: bool = True, execute: bool = False, priorities: dict | None = None,
-            baseline_model: str | None = None, save_to_history: bool = True) -> dict:
+            baseline_model: str | None = None, save_to_history: bool = True,
+            attached_document_ids: list[int] | None = None) -> dict:
         t0 = time.perf_counter()
         s = get_settings()
 
@@ -37,10 +38,16 @@ class PipelineService:
         cid = self.store.ensure_conversation(conversation_id)
         ctx = None
         if include_context:
-            ctx = self.context.build_context(cid, optimized_prompt, system_prompt=SYSTEM_PROMPT)
+            ctx = self.context.build_context(cid, optimized_prompt, system_prompt=SYSTEM_PROMPT,
+                                             attached_document_ids=attached_document_ids)
             messages = ctx.messages
         else:
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": optimized_prompt}]
+            user = optimized_prompt
+            if attached_document_ids:  # documents still travel with the prompt even without conversation context
+                docs = [d for d in self.store.documents(cid) if d["id"] in set(attached_document_ids)]
+                user = "## Attached documents\n" + "\n\n".join(f"### {d['filename']}\n{d['markdown']}" for d in docs) + \
+                    f"\n\n## Current request\n{optimized_prompt}"
+            messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
         # 3. LLM Router (select, optionally execute + evaluate + escalate)
         result = route(optimized_prompt, messages=messages, output_length=output_length, execute=execute,
@@ -103,6 +110,7 @@ class PipelineService:
             "token_statistics": token_stats,
             "context": None if not ctx else {
                 "strategy": ctx.strategy, "budget": ctx.budget, "included": ctx.included, "excluded": ctx.excluded,
+                "attached_documents": ctx.attached_documents,
                 "similarity_method": ctx.similarity_method, "summary_method": ctx.summary_method,
                 "validation": ctx.validation.model_dump()},
             "analysis": result.analysis.model_dump(),
@@ -125,6 +133,7 @@ class PipelineService:
                     k: (round((base[k] - total_pipeline[k]) / base[k] * 100, 2)
                         if base.get(k) and total_pipeline.get(k) is not None else None) for k in base},
             },
+            "model_input": messages,  # exactly what was (or would be) sent to the model
             "execution": {
                 "status": result.execution_status, "note": result.execution_note,
                 "final_model": result.final_model, "final_answer": result.final_answer,

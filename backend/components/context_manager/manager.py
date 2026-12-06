@@ -29,6 +29,7 @@ class OptimizedContext(BaseModel):
     similarity_method: str
     summary_method: str
     included: dict
+    attached_documents: list[dict] = []
     excluded: list[dict]
     validation: ContextValidation
 
@@ -64,7 +65,9 @@ class ContextManager:
         return text, count_tokens(text).tokens, method
 
     def build_context(self, conversation_id: str, current_request: str, system_prompt: str = "",
-                      context_window: int | None = None, token_model: str | None = None) -> OptimizedContext:
+                      context_window: int | None = None, token_model: str | None = None,
+                      attached_document_ids: list[int] | None = None) -> OptimizedContext:
+        attached_ids = set(attached_document_ids or [])
         s = get_settings()
         window = context_window or s.context_window
         messages = self.store.messages(conversation_id)
@@ -82,7 +85,8 @@ class ContextManager:
         summary_text, summary_tokens, summary_method = self._maybe_refresh_summary(conversation_id, items, keep_ids)
 
         sel = select(items, available=available, keep_recent_turns=s.keep_recent_turns,
-                     summary_text=summary_text, summary_tokens=summary_tokens)
+                     summary_text=summary_text, summary_tokens=summary_tokens, attached_doc_ids=attached_ids,
+                     attached_available=max(0, window - s.output_reserve - sys_tokens - req_tokens - 60))
 
         parts: list[str] = []
         if sel.pinned:
@@ -95,7 +99,22 @@ class ContextManager:
                 f"[{i.meta.get('filename', 'document')}]\n{i.text}" for i in sel.documents))
         if sel.recent:
             parts.append("## Recent conversation\n" + "\n".join(f"{i.role.upper()}: {i.text}" for i in sel.recent))
+        if sel.attached:
+            by_doc: dict[int, list] = {}
+            for it in sel.attached:
+                by_doc.setdefault(it.meta["doc_id"], []).append(it)
+            parts.append("## Attached documents (sent with this request)\n" + "\n\n".join(
+                f"### {chunks[0].meta.get('filename', 'document')}\n" + "\n\n".join(c.text for c in chunks)
+                for chunks in by_doc.values()))
         context_md = "\n\n".join(parts)
+        attached_report = []
+        for d in documents:
+            if d["id"] in attached_ids:
+                total = [i for i in items if i.kind == "document_chunk" and i.meta.get("doc_id") == d["id"]]
+                inc = [i for i in sel.attached if i.meta.get("doc_id") == d["id"]]
+                attached_report.append({"document_id": d["id"], "filename": d["filename"], "chunks_total": len(total),
+                                        "chunks_included": len(inc), "tokens_included": sum(i.tokens for i in inc),
+                                        "complete": len(inc) == len(total)})
 
         user_content = (f"{context_md}\n\n## Current request\n{current_request}" if context_md else current_request)
         llm_messages = ([{"role": "system", "content": system_prompt}] if system_prompt else []) + \
@@ -106,19 +125,29 @@ class ContextManager:
             "\n".join(d["markdown"] for d in documents) + "\n" + current_request
         base = count_tokens(baseline_text, token_model)
 
+        # Documents the user attached to this request may use the model's full window (see selector).
+        effective_limit = max(hard_limit, window - s.output_reserve) if attached_ids else hard_limit
         strategy = "optimized"
-        if base.tokens <= opt.tokens and base.tokens <= hard_limit:
+        if base.tokens <= opt.tokens and base.tokens <= effective_limit:
             # Short conversations: the structure costs more than it saves, so send
             # the raw history unchanged (nothing to optimise yet).
             strategy = "passthrough"
+            attached_docs = [d for d in documents if d["id"] in attached_ids]
+            earlier_docs = [d for d in documents if d["id"] not in attached_ids]
             llm_messages = ([{"role": "system", "content": system_prompt}] if system_prompt else []) + \
                 [{"role": m["role"], "content": m["content"]} for m in messages] + \
-                ([{"role": "user", "content": "\n\n".join(d["markdown"] for d in documents)}] if documents else []) + \
-                [{"role": "user", "content": current_request}]
+                ([{"role": "user", "content": "\n\n".join(d["markdown"] for d in earlier_docs)}] if earlier_docs else []) + \
+                [{"role": "user", "content": (
+                    "## Attached documents (sent with this request)\n" + "\n\n".join(
+                        f"### {d['filename']}\n{d['markdown']}" for d in attached_docs) +
+                    f"\n\n## Current request\n{current_request}") if attached_docs else current_request}]
             user_content = "\n".join(m["content"] for m in llm_messages)
             opt = base
+            for r in attached_report:  # passthrough sends every document whole
+                r.update(chunks_included=r["chunks_total"], complete=True,
+                         tokens_included=next(d["tokens"] for d in documents if d["id"] == r["document_id"]))
         validation = validate_context(items, sel if strategy == "optimized" else _all_selected(items), user_content,
-                                      current_request, opt.tokens, hard_limit)
+                                      current_request, opt.tokens, effective_limit)
         return OptimizedContext(
             conversation_id=conversation_id, strategy=strategy, messages=llm_messages, context_markdown=context_md,
             baseline_tokens=base.tokens, optimized_tokens=opt.tokens,
@@ -130,5 +159,5 @@ class ContextManager:
             similarity_method=similarity, summary_method=summary_method,
             included={"pinned": [i.id for i in sel.pinned], "recent": [i.id for i in sel.recent],
                       "documents": [i.id for i in sel.documents], "summary_tokens": sel.summary_tokens},
-            excluded=sel.excluded, validation=validation,
+            attached_documents=attached_report, excluded=sel.excluded, validation=validation,
         )

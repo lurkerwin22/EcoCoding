@@ -135,7 +135,7 @@ def collect(messages: list[dict], documents: list[dict], summary_upto: int = 0) 
         for i, chunk in enumerate(chunk_markdown(d["markdown"])):
             items.append(ContextItem(id=f"d{d['id']}.{i}", kind="document_chunk", role="document", text=chunk,
                                      tokens=count_tokens(chunk).tokens, position=pos,
-                                     meta={"filename": d["filename"]}))
+                                     meta={"filename": d["filename"], "doc_id": d["id"], "chunk": i}))
         pos += 1
     return items
 

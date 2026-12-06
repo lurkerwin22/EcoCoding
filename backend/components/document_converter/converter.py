@@ -1,7 +1,9 @@
 """Step 2: conversion to Markdown.
 
 Backends (pluggable):
-* MarkItDown (default) for PDF/DOCX/PPTX/XLSX/CSV/HTML/TXT.
+* pdfplumber layout converter (default for PDF): headings from font sizes, real
+  Markdown tables, bullet lists, re-joined paragraphs (pdf_layout.py).
+* MarkItDown for PDF fallback and DOCX/PPTX/XLSX/CSV/HTML/TXT.
 * Docling (optional, `pip install docling`) for complex PDFs: layouts, tables,
   figures. Used when requested with backend="docling" or backend="auto" on PDFs
   whose MarkItDown output looks table-poor.
@@ -82,6 +84,20 @@ def convert(data: bytes, kind: str, backend: str = "auto") -> ConversionOutput:
             return ConversionOutput(_docling(data, kind), "docling")
         except Exception as exc:
             warnings.append(f"Docling failed ({type(exc).__name__}); fell back to MarkItDown.")
+
+    if kind == "pdf" and backend in ("auto", "pdfplumber"):
+        try:
+            from backend.components.document_converter.pdf_layout import pdf_to_markdown
+
+            text = pdf_to_markdown(data)
+            if text.strip():
+                return ConversionOutput(text, "pdfplumber-layout", warnings + [
+                    "Images, charts and diagrams inside PDFs are not converted; only their text layer and tables are."])
+            warnings.append("No text layer found (scanned PDF?); tried MarkItDown instead.")
+        except ImportError:
+            pass
+        except Exception as exc:
+            warnings.append(f"Layout-aware PDF conversion failed ({type(exc).__name__}); fell back to MarkItDown.")
 
     try:
         text = _markitdown(data, kind)

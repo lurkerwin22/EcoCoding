@@ -30,6 +30,8 @@ class RouteRequest(BaseModel):
 
 class PipelineRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
+    attached_document_ids: list[int] = Field(default_factory=list, max_length=20,
+                                             description="Documents (from /documents/convert) sent with this prompt.")
     conversation_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     output_length: OutputLength | None = None
     include_context: bool = True

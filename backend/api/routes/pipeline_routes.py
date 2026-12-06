@@ -13,4 +13,5 @@ async def run(req: PipelineRequest) -> dict:
     return await run_in_threadpool(
         get_pipeline().run, req.prompt, conversation_id=req.conversation_id, output_length=req.output_length,
         include_context=req.include_context, execute=req.execute,
-        priorities=req.priorities.model_dump() if req.priorities else None, baseline_model=req.baseline_model)
+        priorities=req.priorities.model_dump() if req.priorities else None, baseline_model=req.baseline_model,
+        attached_document_ids=req.attached_document_ids)

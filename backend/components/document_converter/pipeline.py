@@ -27,6 +27,8 @@ class ConversionResult(BaseModel):
     conversion_status: str
     validation: DocValidation
     warnings: list[str] = []
+    document_id: int | None = None  # set when the document was attached to a conversation
+    conversation_id: str | None = None
 
 
 def convert_document(data: bytes, filename: str, backend: str = "auto") -> ConversionResult:

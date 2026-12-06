@@ -12,7 +12,7 @@ router = APIRouter(prefix="/documents", tags=["Document Converter"])
 
 
 @router.post("/convert", response_model=ConversionResult)
-async def convert(file: UploadFile = File(...), backend: Literal["auto", "markitdown", "docling"] = Form("auto"),
+async def convert(file: UploadFile = File(...), backend: Literal["auto", "pdfplumber", "markitdown", "docling"] = Form("auto"),
                   conversation_id: str | None = Form(None, pattern=r"^[A-Za-z0-9_-]{1,64}$")) -> ConversionResult:
     """Convert PDF/DOCX/PPTX/XLSX/CSV/TXT/HTML (images with optional OCR) to clean Markdown.
     If `conversation_id` is given, the Markdown is attached to that conversation's context."""
@@ -24,5 +24,6 @@ async def convert(file: UploadFile = File(...), backend: Literal["auto", "markit
     if conversation_id:
         store = get_store()
         cid = store.ensure_conversation(conversation_id)
-        await run_in_threadpool(store.add_document, cid, result.filename, result.markdown)
+        result.document_id = await run_in_threadpool(store.add_document, cid, result.filename, result.markdown)
+        result.conversation_id = cid
     return result

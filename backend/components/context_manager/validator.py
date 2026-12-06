@@ -25,6 +25,8 @@ def validate_context(items: list[ContextItem], sel: Selection, final_text: str, 
         "no_superseded_items_pinned": all(i.superseded_by is None for i in sel.pinned),
     }
     notes = []
+    missing_attached = [i.id for i in items if i.kind == "document_chunk" and i in sel.attached and i.text not in final_text]
+    checks["attached_documents_sent"] = not missing_attached
     if lost:
         notes.append("Some pinned user instructions/decisions did not fit the budget; raise CONTEXT_INPUT_BUDGET.")
     return ContextValidation(passed=all(checks.values()), checks=checks, lost_important_items=lost, notes=notes)

@@ -109,3 +109,40 @@ def test_image_without_ocr_is_reported():
     png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 50
     with pytest.raises(ConversionFailed, match="OCR"):
         convert_document(png, "scan.png")
+
+
+def _report_pdf(two_columns: bool = False) -> bytes:
+    rl = pytest.importorskip("reportlab")  # noqa: F841 - only used to build test PDFs
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, SimpleDocTemplate, Table
+    st, buf = getSampleStyleSheet(), io.BytesIO()
+    if two_columns:
+        w = (A4[0] - 144) / 2 - 6
+        d = BaseDocTemplate(buf, pagesize=A4)
+        d.addPageTemplates([PageTemplate(frames=[Frame(72, 72, w, A4[1] - 144), Frame(84 + w, 72, w, A4[1] - 144)])])
+        d.build([Paragraph(f"Paragraph {k} starts here. " + "Models differ in energy use per query. " * 6, st["Normal"])
+                 for k in range(14)])
+    else:
+        SimpleDocTemplate(buf, pagesize=A4).build([
+            Paragraph("Green AI Report", st["Title"]), Paragraph("Results by model", st["Heading2"]),
+            Table([["Model", "Queries", "Energy (Wh)"], ["Small", "12,400", "0.9"], ["Large", "3,100", "10.2"]]),
+            Paragraph("Next steps", st["Heading2"]), Paragraph("- Cache repeated answers", st["Normal"]),
+            Paragraph("- Shift batch jobs", st["Normal"])])
+    return buf.getvalue()
+
+
+def test_pdf_keeps_headings_tables_and_lists():
+    r = convert_document(_report_pdf(), "report.pdf")
+    md = r.markdown
+    assert r.backend == "pdfplumber-layout" and r.detected_type == "pdf"
+    assert "# Green AI Report" in md and "## Results by model" in md
+    assert "| Model | Queries | Energy (Wh) |" in md and "| Small | 12,400 | 0.9 |" in md
+    assert "- Cache repeated answers\n- Shift batch jobs" in md
+
+
+def test_pdf_two_columns_read_in_order():
+    md = convert_document(_report_pdf(two_columns=True), "paper.pdf").markdown
+    order = [md.find(f"Paragraph {k} starts") for k in range(14)]
+    assert all(i >= 0 for i in order) and order == sorted(order)
+    assert "|" not in md  # prose columns are not mistaken for a table

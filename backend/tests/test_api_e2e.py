@@ -53,6 +53,41 @@ def test_full_pipeline_end_to_end():
     assert c.get("/api/v1/analytics/history").json()[0]["prompt_text"] is None  # not stored by default
 
 
+def _pdf_bytes() -> bytes:
+    """Minimal one-page PDF with real text, built by hand (no extra dependency)."""
+    text = "BT /F1 14 Tf 72 720 Td (Quarterly report: revenue grew 42 percent in Q3.) Tj ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            f"<< /Length {len(text)} >>\nstream\n{text}\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
+
+
+def test_pdf_is_converted_to_markdown_and_sent_with_the_prompt():
+    c = TestClient(app)
+    cid = c.post("/api/v1/context/conversations").json()["conversation_id"]
+    up = c.post("/api/v1/documents/convert", data={"conversation_id": cid},
+                files={"file": ("report.pdf", io.BytesIO(_pdf_bytes()), "application/pdf")})
+    assert up.status_code == 200, up.text
+    d = up.json()
+    assert d["detected_type"] == "pdf" and d["document_id"] and d["conversation_id"] == cid
+    assert "revenue grew 42 percent" in d["markdown"]
+    r = c.post("/api/v1/optimization/run", json={"prompt": "What does the report say about revenue?",
+                                                 "conversation_id": cid, "attached_document_ids": [d["document_id"]]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    sent = body["model_input"][-1]["content"]
+    assert "revenue grew 42 percent" in sent and "%PDF" not in sent  # Markdown, never the raw PDF
+    assert sent.index("report.pdf") < sent.index("What does the report say about revenue?")
+    assert body["context"]["attached_documents"][0]["complete"] is True
+
+
 def test_compare_and_dataset_status():
     c = TestClient(app)
     r = c.post("/api/v1/analytics/compare", json={"prompt": LONG_PROMPT, "output_length": "medium"}).json()

@@ -25,6 +25,7 @@ class Selection:
     pinned: list[ContextItem] = field(default_factory=list)
     recent: list[ContextItem] = field(default_factory=list)
     documents: list[ContextItem] = field(default_factory=list)
+    attached: list[ContextItem] = field(default_factory=list)  # documents sent with THIS request
     summary: str = ""
     summary_tokens: int = 0
     excluded: list[dict] = field(default_factory=list)
@@ -33,13 +34,14 @@ class Selection:
 
 
 def select(items: list[ContextItem], *, available: int, keep_recent_turns: int,
-           summary_text: str, summary_tokens: int) -> Selection:
+           summary_text: str, summary_tokens: int, attached_doc_ids: set[int] | None = None,
+           attached_available: int | None = None) -> Selection:
     sel = Selection(available_tokens=available)
     used = 0
 
-    def take(it: ContextItem, bucket: list) -> bool:
+    def take(it: ContextItem, bucket: list, limit: int | None = None) -> bool:
         nonlocal used
-        if used + it.tokens > available:
+        if used + it.tokens > (available if limit is None else limit):
             sel.excluded.append({"id": it.id, "reason": "over_budget", "tokens": it.tokens})
             return False
         bucket.append(it)
@@ -63,6 +65,14 @@ def select(items: list[ContextItem], *, available: int, keep_recent_turns: int,
     for it in [i for i in items if i.kind in ("message", "extract")]:
         if it.id not in chosen and it.pinned:
             take(it, sel.pinned)
+            chosen.add(it.id)
+    # 1b. documents the user attached to THIS request travel with it (document order). The user asked for
+    #     them explicitly, so they may use the model's whole context window (attached_available), not just
+    #     the application's history budget; history then only gets whatever is left.
+    attached_doc_ids = attached_doc_ids or set()
+    for it in docs:
+        if it.meta.get("doc_id") in attached_doc_ids and it.id not in chosen:
+            take(it, sel.attached, max(available, attached_available or 0))
             chosen.add(it.id)
     # 2. recent turns, newest first, then restored to chronological order
     for it in reversed(messages):

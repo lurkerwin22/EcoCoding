@@ -68,6 +68,10 @@ class Settings:
     model_map: dict = field(default_factory=lambda: _json("ROUTER_MODEL_MAP", {}))
     # Last-resort LiteLLM model (e.g. "groq/openai/gpt-oss-120b") used only when no mapped dataset model
     # works. It is not in the dataset, so its impact is reported as "not estimated".
+    # Auto-map dataset models to providers whose API key is set (see components/llm_router/providers.py).
+    auto_map: bool = field(default_factory=lambda: _bool("ROUTER_AUTO_MAP", True))
+    # Also allow close substitutes (other size/version, moving aliases). Always labelled "equivalent".
+    allow_equivalents: bool = field(default_factory=lambda: _bool("ROUTER_ALLOW_EQUIVALENTS", False))
     fallback_model: str = field(default_factory=lambda: _env("ROUTER_FALLBACK_MODEL", "") or "")
     max_escalations: int = field(default_factory=lambda: _int("ROUTER_MAX_ESCALATIONS", 2))
     quality_threshold: float = field(default_factory=lambda: _float("ROUTER_QUALITY_THRESHOLD", 0.6))
